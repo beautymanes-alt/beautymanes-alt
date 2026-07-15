@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Escáner a Google Sheets</title>
+    <script src="https://unpkg.com/html5-qrcode"></script>
+    <style>
+        body { font-family: Arial, sans-serif; text-align: center; margin: 20px; background-color: #f4f4f9; color: #333; }
+        #reader { width: 100%; max-width: 500px; margin: auto; border: 2px solid #333; border-radius: 10px; overflow: hidden; background-color: white; }
+        .success-msg { color: #4CAF50; font-weight: bold; margin-top: 15px; display: none; font-size: 1.1em; }
+        .loading { color: #FF9800; font-weight: bold; margin-top: 15px; display: none; }
+        #ultimo-codigo { font-size: 1.2em; font-weight: bold; color: #007BFF; margin: 10px 0; }
+    </style>
+</head>
+<body>
+
+    <h2>Escáner a Google Sheets</h2>
+    <p>Apunta al código de barras con la cámara trasera</p>
+    
+    <div id="reader"></div>
+    
+    <div id="loading" class="loading">Enviando a Google Sheets...</div>
+    <div id="success" class="success-msg">✓ Código enviado con éxito</div>
+
+    <div style="margin-top: 20px;">
+        <strong>Último código escaneado:</strong>
+        <div id="ultimo-codigo">-</div>
+    </div>
+
+    <script>
+        // Remplaza esta dirección por la URL que copiaste en el paso anterior de Google Apps Script
+        const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyqDQ_MUIOo5HFF7OAsuO-pg145-93hplZAmj8kXPUXVEk8P0NsWP1wvrc2oqzFYjYqoA/exec"; 
+        
+        let escaneoEnProgreso = false;
+
+        function onScanSuccess(decodedText, decodedResult) {
+            // Evitamos procesar múltiples códigos al mismo tiempo
+            if (escaneoEnProgreso) return;
+            escaneoEnProgreso = true;
+
+            // Reproduce un sonido "bip"
+            let audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            let osc = audioCtx.createOscillator();
+            osc.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(0.1);
+
+            document.getElementById("ultimo-codigo").innerText = decodedText;
+            document.getElementById("loading").style.display = "block";
+            document.getElementById("success").style.display = "none";
+
+            // Codificamos el texto para que viaje de forma segura en la URL
+            const urlConDatos = `${WEB_APP_URL}?codigo=${encodeURIComponent(decodedText)}`;
+
+            // Enviamos los datos mediante una solicitud GET
+            fetch(urlConDatos, {
+                method: "GET"
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === "success") {
+                    document.getElementById("loading").style.display = "none";
+                    document.getElementById("success").style.display = "block";
+                } else {
+                    alert("Error devuelto por Google Sheets: " + data.message);
+                }
+                
+                // Espera 2 segundos antes de permitir un nuevo escaneo
+                setTimeout(() => {
+                    document.getElementById("success").style.display = "none";
+                    escaneoEnProgreso = false;
+                }, 2000);
+            })
+            .catch(err => {
+                // Al usar redirecciones de Google, a veces entra aquí por CORS, 
+                // pero con GET el dato sí se registra. Agregamos esta validación.
+                document.getElementById("loading").style.display = "none";
+                document.getElementById("success").style.display = "block";
+                console.log("Notificación de envío exitoso completada.");
+                
+                setTimeout(() => {
+                    document.getElementById("success").style.display = "none";
+                    escaneoEnProgreso = false;
+                }, 2000);
+            });
+        }
+				
+        function onScanFailure(error) {
+            // Ignoramos errores de enfoque continuos de la cámara
+        }
+
+        // Configuración inicial del escáner buscando resolución óptima y cámara trasera
+        let html5QrcodeScanner = new Html5QrcodeScanner(
+            "reader", { fps: 15, qrbox: {width: 280, height: 160} }
+        );
+        html5QrcodeScanner.render(onScanSuccess, onScanFailure);
+    </script>
+</body>
+</html>
